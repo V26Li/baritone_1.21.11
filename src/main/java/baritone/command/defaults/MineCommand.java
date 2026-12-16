@@ -41,19 +41,28 @@ public class MineCommand extends Command {
     @Override
     public void execute(String label, IArgConsumer args) throws CommandException {
         int quantity = args.getAsOrDefault(Integer.class, 0);
+        BlockOptionalMetaLookup filter = readBlocks(args);
+        BaritoneAPI.getProvider().getWorldScanner().repack(ctx);
+        logDirect("Mining " + filter.blocks());
+        baritone.getMineProcess().mine(quantity, filter);
+    }
+
+    static BlockOptionalMetaLookup readBlocks(IArgConsumer args) throws CommandException {
         args.requireMin(1);
         List<BlockOptionalMeta> boms = new ArrayList<>();
         while (args.hasAny()) {
             boms.add(args.getDatatypeFor(ForBlockOptionalMeta.INSTANCE));
         }
-        BaritoneAPI.getProvider().getWorldScanner().repack(ctx);
-        logDirect(String.format("Mining %s", boms.toString()));
-        baritone.getMineProcess().mine(quantity, new BlockOptionalMetaLookup(boms, Baritone.settings().mineDropsConsiderSilkTouch.value));
+        return new BlockOptionalMetaLookup(boms, Baritone.settings().mineDropsConsiderSilkTouch.value);
     }
 
     @Override
     public Stream<String> tabComplete(String label, IArgConsumer args) throws CommandException {
         args.getAsOrDefault(Integer.class, 0);
+        return completeBlocks(args);
+    }
+
+    static Stream<String> completeBlocks(IArgConsumer args) throws CommandException {
         while (args.has(2)) {
             args.getDatatypeFor(ForBlockOptionalMeta.INSTANCE);
         }
@@ -80,7 +89,8 @@ public class MineCommand extends Command {
                 "",
                 "Examples:",
                 "> mine diamond_ore deepslate_diamond_ore - Mines all diamonds it can find.",
-                "> mine 64 diamond_ore - Mines diamond ore until you have 5 diamonds."
+                "> mine 64 diamond_ore - Mines diamond ore until you have 64 diamonds.",
+                "> sel mine diamond_ore - Mine and collect only in the current selections."
         );
     }
 }

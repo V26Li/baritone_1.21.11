@@ -17,6 +17,7 @@
 
 package baritone.api.process;
 
+import baritone.api.selection.ISelection;
 import baritone.api.utils.BlockOptionalMeta;
 import baritone.api.utils.BlockOptionalMetaLookup;
 
@@ -48,6 +49,16 @@ public interface IMineProcess extends IBaritoneProcess {
      * @param filter   The blocks to mine
      */
     void mine(int quantity, BlockOptionalMetaLookup filter);
+
+    /**
+     * Mine matching blocks and collect their drops in the union of the supplied selections.
+     * The selections are snapshotted at the start. The task stops when exhausted.
+     *
+     * @param quantity total matching items to have in inventory, or zero for all
+     * @param filter blocks to mine and drops to collect
+     * @param selections one or more inclusive regions
+     */
+    void mineInSelections(int quantity, BlockOptionalMetaLookup filter, ISelection... selections);
 
     /**
      * Begin to search for and mine the specified blocks.

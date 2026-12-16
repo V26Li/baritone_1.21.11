@@ -45,6 +45,7 @@ import baritone.utils.schematic.StaticSchematic;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -57,6 +58,19 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 public class SelCommand extends Command {
+
+    static final List<Block> ALL_ORES = List.of(
+            Blocks.COAL_ORE, Blocks.DEEPSLATE_COAL_ORE,
+            Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE,
+            Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE,
+            Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE,
+            Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE,
+            Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE,
+            Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE,
+            Blocks.EMERALD_ORE, Blocks.DEEPSLATE_EMERALD_ORE,
+            Blocks.NETHER_GOLD_ORE, Blocks.NETHER_QUARTZ_ORE,
+            Blocks.ANCIENT_DEBRIS, Blocks.CALCITE
+    );
 
     private ISelectionManager manager = baritone.getSelectionManager();
     private BetterBlockPos pos1 = null;
@@ -121,6 +135,29 @@ public class SelCommand extends Command {
                     logDirect("Undid pos2");
                 }
             }
+        } else if (action == Action.MINE) {
+            ISelection[] selections = manager.getSelections();
+            if (selections.length == 0) {
+                throw new CommandInvalidStateException("Select an area with sel pos1 and sel pos2 first");
+            }
+            int quantity = args.getAsOrDefault(Integer.class, 0);
+            if (quantity < 0) {
+                throw new CommandInvalidTypeException(args.consumed(), "a non-negative quantity");
+            }
+            BlockOptionalMetaLookup filter;
+            if ("all".equalsIgnoreCase(args.peekString())) {
+                args.requireExactly(1);
+                args.get();
+                boolean silkTouch = Baritone.settings().mineDropsConsiderSilkTouch.value;
+                filter = new BlockOptionalMetaLookup(ALL_ORES.stream()
+                        .map(block -> new BlockOptionalMeta(block, silkTouch))
+                        .toArray(BlockOptionalMeta[]::new));
+                logDirect("Mining all ores, ancient debris and calcite in " + selections.length + " selection(s)");
+            } else {
+                filter = MineCommand.readBlocks(args);
+                logDirect("Mining " + filter.blocks() + " in " + selections.length + " selection(s)");
+            }
+            baritone.getMineProcess().mineInSelections(quantity, filter, selections);
         } else if (action.isFillAction()) {
             BlockOptionalMeta type = action == Action.CLEARAREA
                     ? new BlockOptionalMeta(Blocks.AIR)
@@ -283,6 +320,8 @@ public class SelCommand extends Command {
                     if (args.hasAtMost(3)) {
                         return args.tabCompleteDatatype(RelativeBlockPos.INSTANCE);
                     }
+                } else if (action == Action.MINE) {
+                    return completeMine(args);
                 } else if (action.isFillAction()) {
                     if (args.hasExactlyOne() || action == Action.REPLACE) {
                         while (args.has(2)) {
@@ -310,6 +349,18 @@ public class SelCommand extends Command {
             }
         }
         return Stream.empty();
+    }
+
+    static Stream<String> completeMine(IArgConsumer args) throws CommandException {
+        args.getAsOrDefault(Integer.class, 0);
+        if (args.hasExactlyOne()) {
+            return new TabCompleteHelper().append("all").filterPrefix(args.peekString())
+                    .append(MineCommand.completeBlocks(args)).stream();
+        }
+        if (args.hasAny() && "all".equalsIgnoreCase(args.peekString())) {
+            return Stream.empty();
+        }
+        return MineCommand.completeBlocks(args);
     }
 
     @Override
@@ -341,6 +392,9 @@ public class SelCommand extends Command {
                 "> sel hsphere/hsph [block] - The same as sphere, but hollow.",
                 "> sel cylinder/cyl [block] <axis> - Fills the selection with a cylinder bounded by the sides, oriented about the given axis. (default=y)",
                 "> sel hcylinder/hcyl [block] <axis> - The same as cylinder, but hollow.",
+                "> sel mine [n] <blocks...> - Mine in all selections and collect drops until exhausted or you have n items.",
+                "> sel mine [n] all - Mine all vanilla ores (including deepslate and Nether ores), ancient debris and calcite.",
+                "> sel mine diamond_ore deepslate_diamond_ore",
                 "> sel cleararea/ca - Basically 'set air'.",
                 "> sel replace/r <blocks...> <with> - Replaces blocks with another block.",
                 "> sel copy/cp <x> <y> <z> - Copy the selected area relative to the specified or your position.",
@@ -364,6 +418,7 @@ public class SelCommand extends Command {
         HSPHERE("hsphere", "hsph"),
         CYLINDER("cylinder", "cyl"),
         HCYLINDER("hcylinder", "hcyl"),
+        MINE("mine"),
         CLEARAREA("cleararea", "ca"),
         REPLACE("replace", "r"),
         EXPAND("expand", "ex"),
